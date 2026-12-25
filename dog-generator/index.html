@@ -1,0 +1,226 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1a1a2e">
+  <title>Random Dog Generator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #1a1a2e;
+      color: #fff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 2.5rem 1.25rem;
+      display: grid;
+      place-items: center;
+      background: #1a1a2e;
+    }
+
+    main {
+      width: min(100%, 760px);
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 1.75rem;
+      font-size: clamp(2rem, 7vw, 3.5rem);
+      line-height: 1.1;
+      letter-spacing: -0.04em;
+    }
+
+    .photo-frame {
+      width: 100%;
+      height: clamp(280px, 55vh, 520px);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      background: #22223a;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+
+    #dog-image {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    #status {
+      padding: 1rem;
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 1.1rem;
+    }
+
+    #breed-name {
+      margin: 1rem 0 0;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 1.15rem;
+      font-weight: 650;
+    }
+
+    #pronunciation {
+      min-height: 1.5em;
+      margin: 0.4rem 0 0;
+      color: rgba(255, 255, 255, 0.68);
+      font-size: 0.95rem;
+    }
+
+    #listen-pronunciation {
+      margin-top: 0.85rem;
+      padding: 0.65rem 1.15rem;
+      background: #343451;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: none;
+      font-size: 0.95rem;
+      font-weight: 650;
+    }
+
+    button {
+      margin-top: 1.5rem;
+      padding: 0.9rem 2rem;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(110deg, #9b5de5, #00d4ff);
+      color: #fff;
+      font: inherit;
+      font-size: 1.1rem;
+      font-weight: 750;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 212, 255, 0.2);
+      transition: transform 150ms ease, filter 150ms ease;
+    }
+
+    button:hover { transform: translateY(-2px); filter: brightness(1.08); }
+    button:active { transform: translateY(0); }
+    button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+    button:disabled { cursor: wait; opacity: 0.7; }
+
+    @media (max-width: 480px) {
+      body { padding: 1.5rem 1rem; }
+      .photo-frame { height: 52vh; min-height: 260px; border-radius: 14px; }
+      button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Random Dog Generator 🐶</h1>
+    <section class="photo-frame" aria-live="polite" aria-busy="false">
+      <p id="status">Loading...</p>
+      <img id="dog-image" alt="A randomly selected dog">
+    </section>
+    <p id="breed-name" aria-live="polite"></p>
+    <p id="pronunciation" aria-live="polite"></p>
+    <button id="listen-pronunciation" type="button">🔊 Listen to Pronunciation</button>
+    <button id="new-dog" type="button">New Dog!</button>
+  </main>
+
+  <script>
+    const image = document.querySelector('#dog-image');
+    const status = document.querySelector('#status');
+    const breedName = document.querySelector('#breed-name');
+    const pronunciation = document.querySelector('#pronunciation');
+    const frame = document.querySelector('.photo-frame');
+    const button = document.querySelector('#new-dog');
+    const listenButton = document.querySelector('#listen-pronunciation');
+    let currentBreedName = '';
+
+    function getBreedName(imageUrl) {
+      try {
+        const path = new URL(imageUrl).pathname;
+        const match = path.match(/\/breeds\/([^/]+)\/[^/]+$/i);
+        if (!match) return '';
+
+        const slug = decodeURIComponent(match[1]).replace(/\.[^.]+$/, '').replace(/\d+/g, '');
+        const normalized = slug.toLowerCase().replace(/[^a-z-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+        if (!normalized) return '';
+
+        const recognizedNames = {
+          'german-shepherd': 'German Shepherd',
+          'golden-retriever': 'Golden Retriever',
+          'labrador-retriever': 'Labrador Retriever',
+          'yorkshire-terrier': 'Yorkshire Terrier'
+        };
+        return recognizedNames[normalized] || normalized.split('-')
+          .map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+      } catch {
+        return '';
+      }
+    }
+
+    function speakBreed() {
+      const name = currentBreedName;
+      if (!name) return;
+      if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+        pronunciation.textContent = 'Speech playback is not available in this browser.';
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(name);
+      const englishVoice = window.speechSynthesis.getVoices()
+        .find(voice => voice.lang.toLowerCase().startsWith('en'));
+      if (englishVoice) {
+        utterance.voice = englishVoice;
+        utterance.lang = englishVoice.lang;
+      } else {
+        utterance.lang = 'en-US';
+      }
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function fetchDog() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      status.textContent = 'Loading...';
+      status.style.display = 'block';
+      image.style.display = 'none';
+      frame.setAttribute('aria-busy', 'true');
+      button.disabled = true;
+
+      fetch('https://dog.ceo/api/breeds/image/random')
+        .then(response => {
+          if (!response.ok) throw new Error('Request failed');
+          return response.json();
+        })
+        .then(data => {
+          image.src = data.message;
+          const name = getBreedName(data.message);
+          currentBreedName = name;
+          breedName.textContent = name ? `Breed: ${name}` : 'Breed: Unknown';
+          pronunciation.textContent = name ? `Pronunciation: ${name}` : 'Pronunciation unavailable';
+          image.style.display = 'block';
+          status.style.display = 'none';
+        })
+        .catch(() => {
+          status.textContent = 'Error fetching dog. Try again!';
+          status.style.display = 'block';
+          breedName.textContent = '';
+          pronunciation.textContent = '';
+          currentBreedName = '';
+          image.style.display = 'none';
+        })
+        .finally(() => {
+          frame.setAttribute('aria-busy', 'false');
+          button.disabled = false;
+        });
+    }
+
+    button.addEventListener('click', fetchDog);
+    listenButton.addEventListener('click', speakBreed);
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      pronunciation.textContent = 'Speech playback is not available in this browser.';
+    }
+    fetchDog();
+  </script>
+</body>
+</html>
